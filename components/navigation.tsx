@@ -1,6 +1,6 @@
 "use client";
 
-import { Menu, User as UserIcon, X } from "lucide-react";
+import { Menu, Search, User as UserIcon, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -192,6 +192,14 @@ export function Navigation() {
         </div>
 
         <div className="flex items-center gap-1">
+          {showModulesLink && (
+            <Button asChild variant="ghost" size="icon" className="size-10 rounded-full">
+              <Link href="/modules/search" aria-label="Поиск по курсу">
+                <Search className="size-5" aria-hidden="true" />
+              </Link>
+            </Button>
+          )}
+
           <ThemeToggle />
 
           {!isAuthenticated && !loading && (
@@ -306,6 +314,14 @@ export function Navigation() {
             className="mt-4 border-t pt-4"
             style={{ animation: "menu-item-in 400ms cubic-bezier(0.22,1,0.36,1) 300ms both" }}
           >
+            <Link
+              href="/modules/search"
+              onClick={() => setMenuOpen(false)}
+              className="flex items-center gap-3 rounded-lg px-4 py-3 text-lg font-semibold text-foreground transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-secondary/60"
+            >
+              <Search className="size-5 shrink-0" aria-hidden="true" />
+              Поиск по курсу
+            </Link>
             <Link
               href="/profile"
               className="flex items-center gap-3 rounded-lg px-4 py-3 text-lg font-semibold text-foreground transition-colors duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-secondary/60"

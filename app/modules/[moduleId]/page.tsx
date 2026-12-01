@@ -8,7 +8,13 @@ import { isModuleOpen, isStaffRole } from "@/lib/course-access";
 import { requireAuth } from "@/lib/utils/auth";
 import type { Json } from "@/types/db";
 
-export default async function ModulePage({ params }: { params: Promise<{ moduleId: string }> }) {
+export default async function ModulePage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ moduleId: string }>;
+  searchParams: Promise<{ theory?: string }>;
+}) {
   const { user, profile } = await requireAuth();
   const { moduleId } = await params;
 
@@ -20,6 +26,9 @@ export default async function ModulePage({ params }: { params: Promise<{ moduleI
   if (!isStaffRole(profile.role) && !isModuleOpen(moduleId, await listUserProgress(user.$id))) {
     redirect("/modules");
   }
+
+  // Ссылка из поиска открывает нужный раздел теории сразу (lib/search).
+  const { theory } = await searchParams;
 
   const [tasks, published] = await Promise.all([
     listTasksByModule(moduleId),
@@ -77,6 +86,7 @@ export default async function ModulePage({ params }: { params: Promise<{ moduleI
       moduleProgress={progress}
       userProgress={userProgress}
       nextModule={nextModule}
+      initialTheoryAnchor={theory ?? null}
     />
   );
 }

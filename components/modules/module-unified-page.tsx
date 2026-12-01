@@ -60,6 +60,8 @@ interface ModuleUnifiedPageProps {
   moduleProgress: number;
   /** Next published module, shown when this one is completed. */
   nextModule?: { id: string; title: string } | null;
+  /** id раздела теории, к которому нужно перейти (ссылка из поиска). */
+  initialTheoryAnchor?: string | null;
   userProgress?: {
     xpEarned: number;
     avgScore?: number;
@@ -103,6 +105,7 @@ export function ModuleUnifiedPage({
   completedTaskIds,
   userProgress,
   nextModule = null,
+  initialTheoryAnchor = null,
 }: ModuleUnifiedPageProps) {
   const router = useRouter();
   const { user, refreshProfile } = useAuth();
@@ -118,7 +121,8 @@ export function ModuleUnifiedPage({
     const pending = orderedTasks.find((task) => !completedTaskIds.includes(task.id));
     return (pending ?? orderedTasks[0])?.id ?? null;
   });
-  const [mode, setMode] = useState<"task" | "theory">("task");
+  // Ссылка из поиска открывает теорию сразу, а не первое задание.
+  const [mode, setMode] = useState<"task" | "theory">(initialTheoryAnchor ? "theory" : "task");
   const [dockTab, setDockTab] = useState<DockTab>("output");
   const [mobilePane, setMobilePane] = useState<MobilePane>("code");
   const [railOpen, setRailOpen] = useState(false);
@@ -263,6 +267,13 @@ export function ModuleUnifiedPage({
     if (!activeId || mode !== "task") return;
     localStorage.setItem(`task_open_time_${activeId}`, Date.now().toString());
   }, [activeId, mode]);
+
+  // Якорь может смениться при переходе по ссылке из поиска без перезагрузки:
+  // в этом случае нужно вернуться в теорию.
+  useEffect(() => {
+    if (!initialTheoryAnchor) return;
+    setMode("theory");
+  }, [initialTheoryAnchor]);
 
   const openTask = (taskId: string) => {
     setActiveId(taskId);
@@ -904,6 +915,7 @@ export function ModuleUnifiedPage({
                 allDone={moduleDone}
                 avgScore={userProgress?.avgScore}
                 timeSpent={userProgress?.timeSpent}
+                initialAnchor={initialTheoryAnchor}
                 startLabel={
                   moduleDone
                     ? "Вернуться к заданиям"

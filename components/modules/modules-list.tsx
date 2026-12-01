@@ -1,6 +1,6 @@
 "use client";
 
-import { Code2, Lock } from "lucide-react";
+import { Code2, Lock, Search } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { ModuleCard } from "@/components/modules/module-card";
@@ -127,6 +127,12 @@ export function ModulesList({
           <p className="text-muted-foreground mt-2">Выберите модуль для изучения Python</p>
         </div>
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+          <Button asChild variant="outline" className="w-full sm:w-auto">
+            <Link href="/modules/search">
+              <Search className="size-4" aria-hidden="true" />
+              Поиск по теории и заданиям
+            </Link>
+          </Button>
           <Select
             value={statusValue}
             onValueChange={(value) => {

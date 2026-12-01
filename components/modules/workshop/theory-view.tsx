@@ -15,7 +15,16 @@ interface TheoryViewProps {
   allDone: boolean;
   avgScore?: number;
   timeSpent?: number;
+  /** id раздела, к которому нужно перейти (ссылка из поиска). */
+  initialAnchor?: string | null;
   onStart: () => void;
+}
+
+/** Позиция заголовка внутри прокручиваемой колонны, не зависящая от offsetParent. */
+function topInScroller(node: HTMLElement, scroller: HTMLElement) {
+  return (
+    node.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop
+  );
 }
 
 export function TheoryView({
@@ -27,6 +36,7 @@ export function TheoryView({
   allDone,
   avgScore,
   timeSpent,
+  initialAnchor = null,
   onStart,
 }: TheoryViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -37,6 +47,9 @@ export function TheoryView({
 
   // Заголовки берутся из готового DOM: markdown может дать любой их набор,
   // а оглавление должно совпадать с ним один в один.
+  //
+  // Переход к разделу из поиска делается здесь же: заголовок появляется только
+  // после рендера markdown, и в отдельном эффекте его могло ещё не быть.
   // biome-ignore lint/correctness/useExhaustiveDependencies: описание — источник разметки, оглавление пересобирается вместе с ним
   useLayoutEffect(() => {
     const root = articleRef.current;
@@ -46,12 +59,36 @@ export function TheoryView({
       text: node.textContent ?? "",
     }));
     setHeadings(found);
-    setActiveId(found[0]?.id ?? null);
-  }, [description]);
 
-  /** Позиция заголовка внутри прокручиваемой колонны, не зависящая от offsetParent. */
-  const topInScroller = (node: HTMLElement, scroller: HTMLElement) =>
-    node.getBoundingClientRect().top - scroller.getBoundingClientRect().top + scroller.scrollTop;
+    if (initialAnchor) {
+      jumpToAnchor(initialAnchor);
+      return;
+    }
+
+    setActiveId(found[0]?.id ?? null);
+  }, [description, initialAnchor]);
+
+  /**
+   * Прокрутка к разделу.
+   *
+   * Позиция уточняется после загрузки шрифтов: до неё высота блоков кода
+   * отличается, и раздел оказывается не там, куда вёл переход.
+   */
+  const jumpToAnchor = (id: string) => {
+    const scroller = scrollRef.current;
+    const node = document.getElementById(id);
+    if (!scroller || !node) return;
+
+    const scroll = () => {
+      const current = document.getElementById(id);
+      if (!current) return;
+      scroller.scrollTo({ top: topInScroller(current, scroller) - 16, behavior: "auto" });
+      setActiveId(id);
+    };
+
+    scroll();
+    document.fonts?.ready.then(scroll).catch(() => {});
+  };
 
   const onScroll = () => {
     const scroller = scrollRef.current;

@@ -8,6 +8,7 @@ import { oneDark, oneLight } from "react-syntax-highlighter/dist/esm/styles/pris
 import remarkBreaks from "remark-breaks";
 import remarkGfm from "remark-gfm";
 import { useTheme } from "@/components/theme-provider";
+import { headingAnchor, headingSlug, type MarkdownNode, nodeText } from "@/lib/markdown/anchors";
 import { cn } from "@/lib/utils";
 
 /** Тема берётся из класса на html: скрипт темы ставит его до первой отрисовки. */
@@ -79,18 +80,6 @@ function CodeBlock({
   );
 }
 
-/** Стабильный якорь заголовка: кириллица в id допустима и переживает перерисовку. */
-function headingSlug(children: React.ReactNode): string {
-  const text = Array.isArray(children) ? children.join(" ") : String(children ?? "");
-  return (
-    text
-      .toLowerCase()
-      .trim()
-      .replace(/[^\p{L}\p{N}]+/gu, "-")
-      .replace(/^-|-$/g, "") || "section"
-  );
-}
-
 /**
  * Единый рендер markdown для теории и условия задания.
  * Подсветка блоков кода — Prism, как и раньше; редактор Monaco она не касается.
@@ -108,12 +97,9 @@ export function Markdown({
   const isDark = useIsDark();
   // Номер строки в исходнике делает якорь уникальным и не зависит от того,
   // сколько раз React перерисовал дерево.
-  const headingId = (
-    children: React.ReactNode,
-    node?: { position?: { start: { line: number } } }
-  ) =>
+  const headingId = (node?: MarkdownNode) =>
     headingIdPrefix
-      ? `${headingIdPrefix}-${headingSlug(children)}-${node?.position?.start.line ?? 0}`
+      ? headingAnchor(headingIdPrefix, headingSlug(nodeText(node)), node?.position?.start.line ?? 0)
       : undefined;
 
   return (
@@ -122,13 +108,13 @@ export function Markdown({
         remarkPlugins={[remarkGfm, remarkBreaks]}
         components={{
           h1: ({ children, node }) => (
-            <h2 id={headingId(children, node)} className="heading-5 mt-6 mb-3 text-foreground">
+            <h2 id={headingId(node)} className="heading-5 mt-6 mb-3 text-foreground">
               {children}
             </h2>
           ),
           h2: ({ children, node }) => (
             <h2
-              id={headingId(children, node)}
+              id={headingId(node)}
               className="heading-6 mt-6 mb-3 border-l-2 border-primary pl-3 text-foreground"
             >
               {children}
