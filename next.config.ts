@@ -32,6 +32,7 @@ const nextConfig: NextConfig = {
   },
   // Явно указываем использование старого PostCSS плагина для Tailwind CSS v3
   experimental: {
+    agentUpgrade: "security",
     optimizePackageImports: [],
   },
   // Добавляем настройки для обработки чанков
