@@ -602,7 +602,7 @@ export function TaskPageContent({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 items-start lg:grid-cols-2 gap-6">
           {/* Левая колонка: Теория и Описание */}
           <div className="space-y-6">
             {/* Теория модуля */}
@@ -720,8 +720,8 @@ export function TaskPageContent({
           </div>
 
           {/* Правая колонка: Редактор кода */}
-          <div className="space-y-6">
-            <Card>
+          <div className="space-y-6 self-start">
+            <Card className="h-fit">
               <CardHeader>
                 <CardTitle>Редактор кода</CardTitle>
                 <CardDescription>Напишите решение задачи на Python</CardDescription>
