@@ -1,9 +1,9 @@
 ---
 name: appwrite-sites-deploy
-description: "Use when building and deploying a Next.js site to a self-hosted Appwrite via Appwrite Sites on Windows, especially the CodeSensei project. Covers local production build, preparing a small staging directory for a real source deployment, `appwrite sites create-deployment` from CLI (run in the background — the build takes 1-3 min and does not need to be awaited), activation, and post-deploy page verification run in the background ~3 minutes later. Triggers: deploy appwrite site, create-deployment, build nextjs for appwrite sites, self-hosted appwrite deploy, codesensei deploy."
+description: "Use when building and deploying a Next.js site to a self-hosted Appwrite via Appwrite Sites on Windows, especially the CodeSensei project. Covers checking the SERVER site build config (installCommand/buildCommand drift breaks the build in ~10s), local production build, preparing a small staging directory for a real source deployment, `appwrite sites create-deployment` from CLI (run in the background — the build takes 1-3 min and does not need to be awaited), activation, and post-deploy page verification run in the background ~3 minutes later. Triggers: deploy appwrite site, create-deployment, build nextjs for appwrite sites, self-hosted appwrite deploy, codesensei deploy."
 metadata:
   author: Ravva
-  version: "1.4.0"
+  version: "1.5.0"
 ---
 
 # Appwrite Sites Deploy (self-hosted)
@@ -47,6 +47,80 @@ Follow it **in order** — every step exists because an earlier shortcut failed.
   Verify with `appwrite client --debug`.
 - `.env.local` with required Appwrite keys for local testing.
 - Staging dir: `C:\Users\Ravva\CodeSensei-deploy`.
+
+## Step 0 — Check the SERVER site config (the most common failure cause)
+
+**The site settings on the Appwrite server override what is in `appwrite.config.json`
+in the repo.** The repo file is only the source of truth when the site is created;
+after that the server holds its own copy, and it silently drifts.
+
+Check the effective values before every deploy:
+
+```bash
+node --env-file-if-exists=.env.local -e "
+const { Client, Sites } = require('node-appwrite');
+const c = new Client().setEndpoint(process.env.APPWRITE_ENDPOINT).setProject(process.env.APPWRITE_PROJECT_ID).setKey(process.env.APPWRITE_API_KEY);
+new Sites(c).get({ siteId: 'codesensei' }).then(s =>
+  console.log('install:', s.installCommand, '| build:', s.buildCommand, '| runtime:', s.buildRuntime));
+"
+```
+
+**Expected for this project (bun, not pnpm):**
+
+| Setting | Value |
+|---|---|
+| `installCommand` | `bun install` |
+| `buildCommand` | `bun run build` |
+| `buildRuntime` | `node-22` |
+| `adapter` | `ssr` |
+| `outputDirectory` | `./.next` |
+
+**SYMPTOM — the build dies in ~10 seconds with:**
+
+```
+ERROR  Unknown option: 'legacy-peer-deps'
+Did you mean 'strict-peer-dependencies'? Use "--config.unknown=value" ...
+Build command exited with code 1.
+```
+
+**CAUSE:** the server site has `installCommand: "pnpm install --legacy-peer-deps"`.
+That option belongs to **npm**, and pnpm rejects it. The install never runs, so
+the build has no `node_modules` and fails immediately.
+
+**FIX — write the server config back to the bun values** (this is a server-side
+change, so it is not covered by the repo commit):
+
+```bash
+node --env-file-if-exists=.env.local -e "
+const { Client, Sites } = require('node-appwrite');
+const c = new Client().setEndpoint(process.env.APPWRITE_ENDPOINT).setProject(process.env.APPWRITE_PROJECT_ID).setKey(process.env.APPWRITE_API_KEY);
+const s = new Sites(c);
+(async () => {
+  const site = await s.get({ siteId: 'codesensei' });
+  const updated = await s.update({
+    siteId: 'codesensei',
+    name: site.name,
+    framework: site.framework,
+    installCommand: 'bun install',
+    buildCommand: 'bun run build',
+    buildRuntime: site.buildRuntime,
+    adapter: site.adapter,
+    outputDirectory: site.outputDirectory,
+    timeout: site.timeout,
+    buildSpecification: site.buildSpecification,
+    runtimeSpecification: site.runtimeSpecification,
+  });
+  console.log('install:', updated.installCommand, '| build:', updated.buildCommand);
+})();
+"
+```
+
+**bun IS available in the build image** (verified on 2026-12-04: `bun --version`
+→ `1.3.14`), so `bun install` / `bun run build` work there.
+
+**Also verify the fix with a probe build** if a deployment fails for an unclear
+reason — set `buildCommand` to `bun --version` and read the result in
+`buildLogs` of the failed deployment.
 
 ## Step 1 — Local checks (typecheck + build)
 
@@ -181,6 +255,19 @@ appwrite sites create-deployment --site-id codesensei --activate true --code "C:
   });"
   ```
   Статусы: `waiting` → `building` → `ready` | `failed`.
+- **Логи сборки лежат в `buildLogs` деплоя.** Ошибка установки видна там же,
+  где и успех:
+  ```bash
+  node --env-file-if-exists=.env.local -e "
+  const { Client, Sites } = require('node-appwrite');
+  const c = new Client().setEndpoint(process.env.APPWRITE_ENDPOINT).setProject(process.env.APPWRITE_PROJECT_ID).setKey(process.env.APPWRITE_API_KEY);
+  new Sites(c).getDeployment({ siteId: 'codesensei', deploymentId: '<id>' }).then(d => {
+    console.log((d.buildLogs || '').replace(/\x1b\[[0-9;]*m/g, '').slice(-3000));
+  });"
+  ```
+  Полезные маркеры в логах: `added 257 packages` — установка прошла через npm;
+  `Build cache hit` — сборка взята из кэша; `Unknown option: 'legacy-peer-deps'`
+  — см. Step 0.
 - **Если статус `failed`, причина сборки — в поле `buildLogs` объекта деплоя.**
   Логи `listLogs` — это запросы к рантайму, а не вывод сборки; читать их бесполезно.
   ```bash
