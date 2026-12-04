@@ -266,6 +266,8 @@ export interface Database {
           attempts_count: number;
           first_completed_at: string | null;
           last_attempt_at: string | null;
+          /** Когда ученик дочитал теорию модуля. */
+          theory_read_at: string | null;
           updated_at: string;
         };
         Insert: {
@@ -277,6 +279,7 @@ export interface Database {
           attempts_count?: number;
           first_completed_at?: string | null;
           last_attempt_at?: string | null;
+          theory_read_at?: string | null;
           updated_at?: string;
         };
         Update: {
@@ -288,6 +291,7 @@ export interface Database {
           attempts_count?: number;
           first_completed_at?: string | null;
           last_attempt_at?: string | null;
+          theory_read_at?: string | null;
           updated_at?: string;
         };
       };

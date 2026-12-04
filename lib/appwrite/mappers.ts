@@ -135,6 +135,7 @@ export function toUserProgress(row: Row): UserProgress {
     attempts_count: Number(data.attempts_count ?? 0),
     first_completed_at: (data.first_completed_at as string | null) ?? null,
     last_attempt_at: (data.last_attempt_at as string | null) ?? null,
+    theory_read_at: (data.theory_read_at as string | null) ?? null,
     updated_at: data.updated_at as string,
   };
 }

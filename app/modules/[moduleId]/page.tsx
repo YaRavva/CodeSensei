@@ -23,7 +23,8 @@ export default async function ModulePage({
     redirect("/modules");
   }
   // Levels open one after another (PRD 3.2).
-  if (!isStaffRole(profile.role) && !isModuleOpen(moduleId, await listUserProgress(user.$id))) {
+  const progressRows = await listUserProgress(user.$id);
+  if (!isStaffRole(profile.role) && !isModuleOpen(moduleId, progressRows)) {
     redirect("/modules");
   }
 
@@ -43,6 +44,14 @@ export default async function ModulePage({
   const completedTaskIds = Array.from(
     new Set(attempts.filter((attempt) => attempt.is_successful).map((attempt) => attempt.task_id))
   );
+
+  // Теория — гейт только для самого первого открытия модуля. Если её нет,
+  // она уже прочитана или ученик уже решал задания (заходил по прямой
+  // ссылке), модуль открывается сразу на заданиях.
+  const theoryRead =
+    !module.description ||
+    completedTaskIds.length > 0 ||
+    progressRows.some((item) => item.module_id === moduleId && item.theory_read_at !== null);
 
   const totalTasks = tasks.length;
   const progress = totalTasks > 0 ? Math.round((completedTaskIds.length / totalTasks) * 100) : 0;
@@ -87,6 +96,7 @@ export default async function ModulePage({
       userProgress={userProgress}
       nextModule={nextModule}
       initialTheoryAnchor={theory ?? null}
+      theoryRead={theoryRead}
     />
   );
 }

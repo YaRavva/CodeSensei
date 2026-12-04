@@ -33,7 +33,12 @@ export async function upsertUserProgress(
   patch: Partial<
     Pick<
       UserProgress,
-      "status" | "xp_earned" | "attempts_count" | "first_completed_at" | "last_attempt_at"
+      | "status"
+      | "xp_earned"
+      | "attempts_count"
+      | "first_completed_at"
+      | "last_attempt_at"
+      | "theory_read_at"
     >
   >
 ): Promise<UserProgress> {
@@ -53,6 +58,7 @@ export async function upsertUserProgress(
       attempts_count: patch.attempts_count ?? 0,
       first_completed_at: patch.first_completed_at ?? null,
       last_attempt_at: patch.last_attempt_at ?? null,
+      theory_read_at: patch.theory_read_at ?? null,
     });
     return toUserProgress(row);
   } catch {
@@ -60,6 +66,48 @@ export async function upsertUserProgress(
     const concurrent = await getUserProgress(userId, moduleId);
     if (!concurrent) throw new Error("Failed to create user progress");
     return concurrent;
+  }
+}
+
+/**
+ * Records that the student has read the module theory.
+ *
+ * The moment is written once: reopening the theory does not reset it, so the
+ * module keeps opening on the first unsolved task. Reading the theory does not
+ * change the module status: it stays "not started" until the first task is
+ * solved.
+ */
+export async function markTheoryRead(userId: string, moduleId: string): Promise<UserProgress> {
+  const existing = await getUserProgress(userId, moduleId);
+  if (existing?.theory_read_at) return existing;
+
+  const readAt = new Date().toISOString();
+
+  if (existing) {
+    const row = await updateRow(TABLES.userProgress, existing.id, { theory_read_at: readAt });
+    return toUserProgress(row);
+  }
+
+  try {
+    const row = await createRow(TABLES.userProgress, {
+      user_id: userId,
+      module_id: moduleId,
+      status: "not_started",
+      xp_earned: 0,
+      attempts_count: 0,
+      first_completed_at: null,
+      last_attempt_at: null,
+      theory_read_at: readAt,
+    });
+    return toUserProgress(row);
+  } catch {
+    // Unique index race: another request created the row first.
+    const concurrent = await getUserProgress(userId, moduleId);
+    if (!concurrent) throw new Error("Failed to create user progress");
+    if (concurrent.theory_read_at) return concurrent;
+
+    const row = await updateRow(TABLES.userProgress, concurrent.id, { theory_read_at: readAt });
+    return toUserProgress(row);
   }
 }
 

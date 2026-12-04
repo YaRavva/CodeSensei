@@ -17,6 +17,8 @@ interface TheoryViewProps {
   timeSpent?: number;
   /** id раздела, к которому нужно перейти (ссылка из поиска). */
   initialAnchor?: string | null;
+  /** Текст дочитан до конца. */
+  onRead?: () => void;
   onStart: () => void;
 }
 
@@ -37,6 +39,7 @@ export function TheoryView({
   avgScore,
   timeSpent,
   initialAnchor = null,
+  onRead,
   onStart,
 }: TheoryViewProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -44,6 +47,11 @@ export function TheoryView({
   const [headings, setHeadings] = useState<{ id: string; text: string }[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
   const [readPercent, setReadPercent] = useState(0);
+
+  // Обработчик дочитывания хранится в ссылке: он меняется на каждый рендер,
+  // а пересобирать оглавление из-за этого не нужно.
+  const onReadRef = useRef(onRead);
+  onReadRef.current = onRead;
 
   // Заголовки берутся из готового DOM: markdown может дать любой их набор,
   // а оглавление должно совпадать с ним один в один.
@@ -53,12 +61,20 @@ export function TheoryView({
   // biome-ignore lint/correctness/useExhaustiveDependencies: описание — источник разметки, оглавление пересобирается вместе с ним
   useLayoutEffect(() => {
     const root = articleRef.current;
+    const scroller = scrollRef.current;
     if (!root) return;
     const found = Array.from(root.querySelectorAll("h2")).map((node) => ({
       id: node.id,
       text: node.textContent ?? "",
     }));
     setHeadings(found);
+
+    // Короткая теория помещается в окно целиком: прокрутки не будет, но
+    // текст уже прочитан.
+    if (scroller && scroller.scrollHeight <= scroller.clientHeight) {
+      setReadPercent(100);
+      onReadRef.current?.();
+    }
 
     if (initialAnchor) {
       jumpToAnchor(initialAnchor);
@@ -94,7 +110,9 @@ export function TheoryView({
     const scroller = scrollRef.current;
     if (!scroller) return;
     const scrollable = scroller.scrollHeight - scroller.clientHeight;
-    setReadPercent(scrollable > 0 ? Math.round((scroller.scrollTop / scrollable) * 100) : 100);
+    const percent = scrollable > 0 ? Math.round((scroller.scrollTop / scrollable) * 100) : 100;
+    setReadPercent(percent);
+    if (percent >= 100) onReadRef.current?.();
     let current: string | null = headings[0]?.id ?? null;
     for (const heading of headings) {
       const node = document.getElementById(heading.id);

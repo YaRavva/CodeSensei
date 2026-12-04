@@ -124,6 +124,9 @@ export const tables = [
       { key: "attempts_count", ...INT, required: false, default: 0 },
       { key: "first_completed_at", type: "datetime", required: false },
       { key: "last_attempt_at", type: "datetime", required: false },
+      // Момент, когда ученик дочитал теорию модуля: с него при открытии
+      // модуля показывается первое нерешённое задание, а не теория.
+      { key: "theory_read_at", type: "datetime", required: false },
     ],
     indexes: [
       {

@@ -62,6 +62,8 @@ interface ModuleUnifiedPageProps {
   nextModule?: { id: string; title: string } | null;
   /** id раздела теории, к которому нужно перейти (ссылка из поиска). */
   initialTheoryAnchor?: string | null;
+  /** Ученик уже дочитал теорию модуля: открываем первое нерешённое задание. */
+  theoryRead?: boolean;
   userProgress?: {
     xpEarned: number;
     avgScore?: number;
@@ -106,6 +108,7 @@ export function ModuleUnifiedPage({
   userProgress,
   nextModule = null,
   initialTheoryAnchor = null,
+  theoryRead = false,
 }: ModuleUnifiedPageProps) {
   const router = useRouter();
   const { user, refreshProfile } = useAuth();
@@ -121,8 +124,11 @@ export function ModuleUnifiedPage({
     const pending = orderedTasks.find((task) => !completedTaskIds.includes(task.id));
     return (pending ?? orderedTasks[0])?.id ?? null;
   });
-  // Ссылка из поиска открывает теорию сразу, а не первое задание.
-  const [mode, setMode] = useState<"task" | "theory">(initialTheoryAnchor ? "theory" : "task");
+  // До прочтения теории модуль открывается на теории, после — на первом
+  // нерешённом задании. Ссылка из поиска открывает теорию сразу.
+  const [mode, setMode] = useState<"task" | "theory">(
+    initialTheoryAnchor ? "theory" : theoryRead ? "task" : "theory"
+  );
   const [dockTab, setDockTab] = useState<DockTab>("output");
   const [mobilePane, setMobilePane] = useState<MobilePane>("code");
   const [railOpen, setRailOpen] = useState(false);
@@ -275,12 +281,31 @@ export function ModuleUnifiedPage({
     setMode("theory");
   }, [initialTheoryAnchor]);
 
+  // Теория считается прочитанной, когда ученик перешёл от неё к заданиям:
+  // с этого момента модуль открывается на первом нерешённом задании.
+  const theoryMarkedRef = useRef(theoryRead);
+
+  const markTheoryRead = useCallback(() => {
+    if (theoryMarkedRef.current) return;
+    theoryMarkedRef.current = true;
+
+    void fetch(`/api/modules/${module.id}/theory`, {
+      method: "POST",
+      credentials: "include",
+    }).catch(() => {
+      // Отметка не сохранена: при следующем открытии модуль снова покажет
+      // теорию, но работать с заданиями можно и сейчас.
+      theoryMarkedRef.current = false;
+    });
+  }, [module.id]);
+
   const openTask = (taskId: string) => {
     setActiveId(taskId);
     setMode("task");
     setRailOpen(false);
     setDockTab(taskStates[taskId]?.testResults ? "tests" : "output");
     if (!isDesktop) setMobilePane("task");
+    markTheoryRead();
   };
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: openTask читает свежее состояние на вызове
@@ -916,6 +941,7 @@ export function ModuleUnifiedPage({
                 avgScore={userProgress?.avgScore}
                 timeSpent={userProgress?.timeSpent}
                 initialAnchor={initialTheoryAnchor}
+                onRead={markTheoryRead}
                 startLabel={
                   moduleDone
                     ? "Вернуться к заданиям"
