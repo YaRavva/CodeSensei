@@ -1,24 +1,24 @@
 {
-  "projectId": "6adc4f50003202881547",
-  "projectName": "CodeSensei",
-  "endpoint": "https://axiom-api.ravva.su/v1",
-  "sites": [
-    {
-      "$id": "codesensei",
-      "name": "CodeSensei",
-      "framework": "nextjs",
-      "adapter": "ssr",
-      "buildRuntime": "node-22",
-      "installCommand": "bun install",
-      "buildCommand": "bun run build",
-      "outputDirectory": "./.next",
-      "fallbackFile": "",
-      "buildSpecification": "s-2vcpu-2gb",
-      "runtimeSpecification": "s-2vcpu-2gb",
-      "deploymentRetention": 0,
-      "timeout": 30,
-      "logging": true,
-      "path": "."
-    }
-  ]
+    "projectId": "6adc4f50003202881547",
+    "projectName": "CodeSensei",
+    "endpoint": "https://appwrite.ravva.su/v1",
+    "sites": [
+        {
+            "$id": "codesensei",
+            "name": "CodeSensei",
+            "framework": "nextjs",
+            "adapter": "ssr",
+            "buildRuntime": "node-22",
+            "installCommand": "bun install",
+            "buildCommand": "bun run build",
+            "outputDirectory": "./.next",
+            "fallbackFile": "",
+            "buildSpecification": "s-2vcpu-2gb",
+            "runtimeSpecification": "s-2vcpu-2gb",
+            "deploymentRetention": 0,
+            "timeout": 30,
+            "logging": true,
+            "path": "."
+        }
+    ]
 }
