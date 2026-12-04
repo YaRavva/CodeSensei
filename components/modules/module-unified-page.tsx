@@ -757,14 +757,14 @@ export function ModuleUnifiedPage({
     });
   };
 
-  // Док подстраивается под содержимое, пока высоту не задали вручную.
+  // Док подстраивается при изменении результатов, но не при переключении вкладок:
+  // содержимое прокручивается внутри панели, не меняя высоту редактора.
   // biome-ignore lint/correctness/useExhaustiveDependencies: пересчёт нужен на каждое новое содержимое дока
   useEffect(() => {
     const frame = requestAnimationFrame(fitDock);
     return () => cancelAnimationFrame(frame);
   }, [
     fitDock,
-    dockTab,
     activeId,
     activeState?.executionResult,
     activeState?.testResults,
