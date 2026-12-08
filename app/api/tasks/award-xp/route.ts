@@ -1,10 +1,8 @@
 import { type NextRequest, NextResponse } from "next/server";
-import { recomputeModuleProgress } from "@/lib/appwrite/progress";
 import { getTask } from "@/lib/appwrite/tasks";
 import { canAccessTask } from "@/lib/security/task-access";
-import { checkAndAwardAchievements } from "@/lib/utils/achievements";
 import { getAuthContext } from "@/lib/utils/auth";
-import { awardTaskXp } from "@/lib/xp/award-task";
+import { settleTask } from "@/lib/xp/settle-task";
 
 /**
  * Awards XP for a solved task. Only `taskId` is read from the request: attempt
@@ -31,7 +29,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Task not found" }, { status: 404 });
     }
 
-    const result = await awardTaskXp(userId, task);
+    const result = await settleTask(userId, task);
 
     if (result.status === "not_solved") {
       return NextResponse.json(
@@ -40,9 +38,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (task.module_id) {
-      await recomputeModuleProgress(userId, task.module_id);
-    }
+    const achievements = result.newlyUnlockedAchievements.map((achievement) => ({
+      id: achievement.id,
+      title: achievement.title,
+      description: achievement.description,
+      icon_name: achievement.icon_name,
+      xp_reward: achievement.xp_reward,
+    }));
 
     if (result.status === "already_awarded") {
       return NextResponse.json({
@@ -53,25 +55,17 @@ export async function POST(request: NextRequest) {
         newTotalXP: result.totalXp,
         newLevel: result.level,
         calculation: null,
-        newlyUnlockedAchievements: [],
+        newlyUnlockedAchievements: achievements,
       });
     }
-
-    const newlyUnlockedAchievements = await checkAndAwardAchievements(userId);
 
     return NextResponse.json({
       success: true,
       xpAwarded: result.xpAwarded,
       newTotalXP: result.totalXp,
       newLevel: result.level,
-      calculation: result.calculation,
-      newlyUnlockedAchievements: newlyUnlockedAchievements.map((achievement) => ({
-        id: achievement.id,
-        title: achievement.title,
-        description: achievement.description,
-        icon_name: achievement.icon_name,
-        xp_reward: achievement.xp_reward,
-      })),
+      calculation: null,
+      newlyUnlockedAchievements: achievements,
     });
   } catch (error) {
     console.error("Error awarding XP:", error);

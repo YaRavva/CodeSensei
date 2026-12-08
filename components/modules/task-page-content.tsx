@@ -40,6 +40,7 @@ import { usePyodide } from "@/hooks/use-pyodide";
 import { useToast } from "@/hooks/use-toast";
 import { toPublicTestCases, visibleTestCases } from "@/lib/security/public-tests";
 import { buildPreviewCode, runTestSuite } from "@/lib/utils/test-runner";
+import type { TaskSettlement } from "@/lib/xp/settle-task";
 import type { Module, Task, TaskAttempt } from "@/types/db";
 import type { PublicTestCase, TestSuiteResult } from "@/types/test-case";
 
@@ -380,6 +381,7 @@ export function TaskPageContent({
             isFirstSuccessfulAttempt: boolean;
             isSuccessful: boolean;
             testResults: TestSuiteResult;
+            settlement: TaskSettlement | null;
           };
 
           // The server re-runs the tests; only its verdict counts.
@@ -393,108 +395,49 @@ export function TaskPageContent({
             return;
           }
 
-          const attemptNumber = attemptData.attemptNumber;
-          const isFirstSuccessfulAttempt = attemptData.isFirstSuccessfulAttempt;
+          // The server settled the task: the XP, the module status and the
+          // achievements. A separate request for it could be lost, and a lost
+          // request would leave the module unfinished and the next course
+          // level locked, so the response of the attempt is the only source.
+          const settlement = attemptData.settlement;
 
-          // КЛИЕНТСКАЯ ЗАЩИТА ОТ ЭКСПЛОИТА: Не вызываем API начисления XP, если задание уже было выполнено
-          // Это уменьшает нагрузку на сервер и улучшает UX
-          // Серверная проверка всё равно защитит от обхода этой проверки
-          if (!isCompleted || isFirstSuccessfulAttempt) {
-            // Начисляем XP при успешном выполнении по тестам (AI в следующем шаге)
-            const xpResponse = await fetch("/api/tasks/award-xp", {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({
-                taskId: task.id,
-                lessonId: "legacy",
-                attemptNumber,
-                usedAiHint: false,
-                executionTime: results.executionTime,
-                isFirstAttempt: isFirstSuccessfulAttempt,
-              }),
-            });
-
-            if (!xpResponse.ok) {
-              throw new Error(`HTTP error! status: ${xpResponse.status}`);
-            }
-            const contentType = xpResponse.headers.get("content-type");
-            if (!contentType?.includes("application/json")) {
-              throw new Error("Response is not JSON");
-            }
-            const xpData = await xpResponse.json();
-
-            if (xpResponse.ok && xpData.success) {
-              // Обрабатываем ответ от сервера
-              if (xpData.alreadyCompleted) {
-                // Сервер вернул, что задание уже было выполнено
-                toast({
-                  title: "Тесты пройдены",
-                  description:
-                    xpData.message ||
-                    "Задание уже было успешно выполнено ранее. XP не начисляется повторно.",
-                  variant: "default",
-                  duration: 3000,
-                });
-                setIsCompleted(true);
-              } else if (xpData.xpAwarded > 0) {
-                // XP был начислен
-                toast({
-                  title: "Тесты пройдены",
-                  description: `Все тесты пройдены. Вы заработали ${xpData.xpAwarded} XP${xpData.newLevel !== undefined && xpData.newLevel !== null ? ` (уровень ${xpData.newLevel})` : ""}`,
-                  duration: 5000,
-                });
-
-                // Показываем уведомления о новых достижениях
-                if (
-                  xpData.newlyUnlockedAchievements &&
-                  xpData.newlyUnlockedAchievements.length > 0
-                ) {
-                  for (const achievement of xpData.newlyUnlockedAchievements) {
-                    setTimeout(() => {
-                      toast({
-                        title: `Достижение разблокировано`,
-                        description: `${achievement.title}: ${achievement.description} (+${achievement.xp_reward} XP)`,
-                        duration: 7000,
-                      });
-                    }, 600);
-                  }
-                }
-
-                setIsCompleted(true);
-                refreshProfile?.().catch(() => {});
-                router.refresh();
-              } else {
-                // Успех, но XP не начислен (возможно, это не первая попытка)
-                toast({
-                  title: "Тесты пройдены",
-                  description: "Задание выполнено",
-                  variant: "default",
-                  duration: 3000,
-                });
-                setIsCompleted(true);
-                refreshProfile?.().catch(() => {});
-                router.refresh();
-              }
-            } else {
-              toast({
-                title: "Задание засчитано",
-                description: "Ошибка при начислении XP, но задание засчитано",
-                variant: "default",
-              });
-              setIsCompleted(true);
-            }
-          } else {
-            // Задание уже было выполнено ранее, не вызываем API начисления XP
+          if (settlement?.status === "awarded") {
             toast({
               title: "Тесты пройдены",
-              description: "Задание уже было успешно выполнено ранее. Попытка сохранена в историю.",
+              description: `Все тесты пройдены. Вы заработали ${settlement.xpAwarded} XP${settlement.level ? ` (уровень ${settlement.level})` : ""}`,
+              duration: 5000,
+            });
+          } else if (settlement?.status === "already_awarded") {
+            toast({
+              title: "Тесты пройдены",
+              description: "Задание уже было успешно выполнено ранее. XP не начисляется повторно.",
               variant: "default",
               duration: 3000,
             });
-            setIsCompleted(true);
+          } else {
+            toast({
+              title: "Тесты пройдены",
+              description: "Задание выполнено",
+              variant: "default",
+              duration: 3000,
+            });
           }
+
+          if (settlement && settlement.status !== "not_solved") {
+            for (const achievement of settlement.newlyUnlockedAchievements) {
+              setTimeout(() => {
+                toast({
+                  title: `Достижение разблокировано`,
+                  description: `${achievement.title}: ${achievement.description} (+${achievement.xp_reward} XP)`,
+                  duration: 7000,
+                });
+              }, 600);
+            }
+          }
+
+          setIsCompleted(true);
+          refreshProfile?.().catch(() => {});
+          router.refresh();
         }
       }
     } catch (error) {

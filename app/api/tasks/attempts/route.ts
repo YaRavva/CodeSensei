@@ -18,6 +18,7 @@ import {
 } from "@/lib/security/rate-limit";
 import { canAccessTask } from "@/lib/security/task-access";
 import { getAuthContext } from "@/lib/utils/auth";
+import { settleTask, type TaskSettlement } from "@/lib/xp/settle-task";
 import type { Json } from "@/types/db";
 import type { TestCase } from "@/types/test-case";
 
@@ -111,6 +112,15 @@ export async function POST(request: Request) {
     error_message: verdict.results.find((r) => !r.passed)?.error?.slice(0, MAX_TEXT_LENGTH) ?? null,
   });
 
+  // The task is settled on the server: the XP, the module status and the
+  // achievements. The client asks for it separately, and that request can be
+  // lost — a lost request must not leave the module "in progress" and the next
+  // course level locked (PRD 3.2).
+  let settlement: TaskSettlement | null = null;
+  if (isSuccessful) {
+    settlement = await settleTask(auth.userId, task);
+  }
+
   // The hidden checks are reported without their expected value: the student
   // must not learn the answer from the response of the server. The value the
   // program produced is safe to show, because it comes from the student's own
@@ -129,6 +139,7 @@ export async function POST(request: Request) {
         ),
       },
       isFirstSuccessfulAttempt: isSuccessful && !hadSuccess,
+      settlement,
     },
     { status: 201 }
   );
