@@ -22,6 +22,7 @@ import { TABLES } from "@/lib/appwrite/config";
 import { createRow, updateRow } from "@/lib/appwrite/db";
 import { recomputeModuleProgress } from "@/lib/appwrite/progress";
 import { CURRICULUM } from "@/lib/curriculum";
+import { calculateLevel } from "@/lib/utils/levels";
 import { calculateXP } from "@/lib/utils/xp-calculation";
 import { XP_JOURNAL_START } from "@/lib/xp/award-task";
 import type { TaskAttempt } from "@/types/db";
@@ -129,7 +130,7 @@ async function main() {
       createdAt: string;
       details: string;
     }[],
-    xpFixes: [] as { userId: string; from: number; to: number }[],
+    xpFixes: [] as { userId: string; from: number; to: number; level: number }[],
   };
 
   for (const user of users) {
@@ -237,7 +238,12 @@ async function main() {
     const expected = journalSum + missing;
     const current = Number(user.total_xp ?? 0);
     if (expected !== current) {
-      plan.xpFixes.push({ userId, from: current, to: expected });
+      plan.xpFixes.push({
+        userId,
+        from: current,
+        to: expected,
+        level: calculateLevel(expected),
+      });
     }
   }
 
@@ -264,7 +270,7 @@ async function main() {
     );
   }
   for (const fix of plan.xpFixes) {
-    console.log(`  xp ${fix.userId}: ${fix.from} -> ${fix.to}`);
+    console.log(`  xp ${fix.userId}: ${fix.from} -> ${fix.to} (level ${fix.level})`);
   }
 
   writeFileSync("repair-module-progress-report.json", JSON.stringify(plan, null, 1));
@@ -286,7 +292,10 @@ async function main() {
   }
 
   for (const fix of plan.xpFixes) {
-    await updateRow(TABLES.users, fix.userId, { total_xp: fix.to });
+    await updateRow(TABLES.users, fix.userId, {
+      total_xp: fix.to,
+      current_level: fix.level,
+    });
   }
 
   // The status is written through the production function, so the repair uses

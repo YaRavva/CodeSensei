@@ -5,11 +5,13 @@ import {
   deleteRow,
   getRowOrNull,
   incrementColumn,
+  isConflict,
   listRows,
   Query,
   updateRow,
 } from "@/lib/appwrite/db";
 import { toUserProfile } from "@/lib/appwrite/mappers";
+import { sumXpEvents } from "@/lib/appwrite/xp-events";
 import { calculateLevel } from "@/lib/utils/levels";
 import type { NameCheckStatus, UserProfile } from "@/types/db";
 
@@ -23,14 +25,20 @@ export async function createUserProfile(
 ): Promise<UserProfile> {
   const fallbackName = user.email ? user.email.split("@")[0] : "Ученик";
 
+  // The journal can already hold the awards of this user: the profile was
+  // lost (a re-registration) while the awards survived. The profile starts
+  // from that XP, so the journal and the profile agree (PRD 9.1).
+  const journalXp = await sumXpEvents(user.$id);
+  const totalXp = Math.max(journalXp, 0);
+
   const row = await createRow(
     TABLES.users,
     {
       email: user.email ?? null,
       display_name: user.name?.trim() || fallbackName,
       role: "student",
-      total_xp: 0,
-      current_level: 1,
+      total_xp: totalXp,
+      current_level: calculateLevel(totalXp),
       last_active_at: new Date().toISOString(),
     },
     user.$id
@@ -70,7 +78,8 @@ async function moveUserRows(
 
     try {
       await updateRow(table, row.$id, { user_id: newId });
-    } catch {
+    } catch (error) {
+      if (!isConflict(error)) throw error;
       // A conflicting row already belongs to the new user.
       await deleteRow(table, row.$id);
     }
@@ -97,6 +106,11 @@ async function reconcileByEmail(
   await moveUserRows(TABLES.taskAttempts, oldProfile.id, user.$id);
   await moveUserRows(TABLES.userAchievements, oldProfile.id, user.$id, ["achievement_id"]);
   await moveUserRows(TABLES.aiLogs, oldProfile.id, user.$id, ["generation_type", "created_date"]);
+  // The XP journal belongs to the profile: without it the new profile would
+  // show less XP than the student earned, and the journal would keep the
+  // awards of the deleted profile (PRD 9.1).
+  await moveUserRows(TABLES.xpEvents, oldProfile.id, user.$id, ["source_type", "source_id"]);
+  await moveUserRows(TABLES.hintEvents, oldProfile.id, user.$id);
 
   const row = await createRow(
     TABLES.users,

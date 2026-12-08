@@ -53,3 +53,13 @@ export async function listXpEventsSince(since: Date): Promise<XpEvent[]> {
     created_at: String(row.created_at),
   }));
 }
+
+/**
+ * Total XP of the user according to the journal. A profile that is created
+ * after the student has already earned XP must start from that XP, otherwise
+ * the journal and the profile disagree (PRD 9.1).
+ */
+export async function sumXpEvents(userId: string): Promise<number> {
+  const rows = await listRows(TABLES.xpEvents, [Query.equal("user_id", userId)]);
+  return rows.reduce((sum, row) => sum + Number(row.amount ?? 0), 0);
+}
